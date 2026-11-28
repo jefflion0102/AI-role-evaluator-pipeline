@@ -8,7 +8,7 @@ from google import genai
 from google.genai import types
 
 # --- CONFIGURACIÓN ---
-MERCOR_URL = "[https://work.mercor.com/explore](https://work.mercor.com/explore)"
+MERCOR_URL = "https://work.mercor.com/explore"
 SCORE_MINIMO = 75
 MAX_PAGINAS = 25
 MAX_NUEVAS_POR_CORRIDA = 40
