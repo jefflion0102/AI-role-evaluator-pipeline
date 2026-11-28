@@ -21,9 +21,9 @@ CV_BASE_FILE = "cv_base.txt"
 MODELOS_EVALUACION = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 MODELOS_CV = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip().strip("`"'\" ")
-TELEGRAM_TOKEN = re.sub(r"\s+", "", os.environ["TELEGRAM_TOKEN"].strip().strip("`"'\" "))
-TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip().strip("`"'\" ")
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip().strip('`"')
+TELEGRAM_TOKEN = re.sub(r"\s+", "", os.environ["TELEGRAM_TOKEN"].strip().strip('`"'))
+TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip().strip('`"')
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
