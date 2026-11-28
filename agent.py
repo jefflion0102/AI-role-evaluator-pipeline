@@ -93,6 +93,15 @@ def obtener_vacantes(vistos):
             pass
 
         for num_pagina in range(1, MAX_PAGINAS + 1):
+            try:
+                for _ in range(3):
+                    page.evaluate("window.scrollBy(0, Math.floor(window.innerHeight * 0.85))")
+                    page.wait_for_timeout(500)
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                page.wait_for_timeout(800)
+            except Exception:
+                page.wait_for_timeout(2000)
+
             tarjetas_pagina = page.evaluate(r"""() => {
                 const resultados = [];
                 const vistosLocal = new Set();
@@ -132,21 +141,25 @@ def obtener_vacantes(vistos):
 
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=10000)
-                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                page.wait_for_timeout(800)
             except Exception:
-                page.wait_for_timeout(2000)
+                pass
 
-            next_btn = page.get_by_text("Next", exact=False).last
-            if next_btn.count() == 0:
+            next_locator = page.locator(
+                'button:has-text("Next"), a:has-text("Next"), '
+                'button[aria-label*="next" i], a[aria-label*="next" i], '
+                'button[aria-label*="siguiente" i], a[aria-label*="siguiente" i]'
+            ).last
+
+            if next_locator.count() == 0:
                 print("Fin de paginación: no se encontró el botón Next.")
                 break
 
             try:
                 deshabilitado = (
-                    next_btn.is_disabled()
-                    or next_btn.get_attribute("aria-disabled") == "true"
-                    or "disabled" in (next_btn.get_attribute("class") or "").lower()
+                    not next_locator.is_visible()
+                    or next_locator.is_disabled()
+                    or next_locator.get_attribute("aria-disabled") == "true"
+                    or "disabled" in (next_locator.get_attribute("class") or "").lower()
                 )
             except Exception:
                 deshabilitado = False
@@ -156,8 +169,8 @@ def obtener_vacantes(vistos):
                 break
 
             try:
-                next_btn.scroll_into_view_if_needed()
-                next_btn.click(timeout=5000)
+                next_locator.scroll_into_view_if_needed()
+                next_locator.click(timeout=5000)
                 page.wait_for_timeout(3000)
             except Exception as e:
                 print(f"No se pudo avanzar de página: {e}")
@@ -191,8 +204,7 @@ def obtener_vacantes(vistos):
 
         browser.close()
     return vacantes_con_detalle
-
-
+    
 def evaluar_con_llm(perfil, vacante):
     """Envía el perfil y la vacante completa a Gemini para evaluación estructurada."""
     prompt = f"""
