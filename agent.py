@@ -91,9 +91,37 @@ def obtener_vacantes(vistos):
         page.wait_for_timeout(5000)
 
         try:
-            page.get_by_role("button", name="Reject All").click(timeout=2000)
+            page.get_by_role("button", name="Reject All").click(timeout=2500)
         except Exception:
             pass
+
+        # Esperar activamente a que rendericen las tarjetas de vacantes en el tablero
+        cargado = False
+        for intento in range(6):
+            try:
+                page.wait_for_function(
+                    """() => {
+                        const t = document.body ? (document.body.innerText || '') : '';
+                        return t.includes('/ hour') || t.includes('/ task');
+                    }""",
+                    timeout=3500,
+                )
+                cargado = True
+                break
+            except Exception:
+                if intento == 2:
+                    print("Tablero aún cargando, recargando página una vez...")
+                    try:
+                        page.reload(wait_until="domcontentloaded", timeout=45000)
+                        page.wait_for_timeout(3000)
+                        page.get_by_role("button", name="Reject All").click(timeout=2000)
+                    except Exception:
+                        pass
+                else:
+                    page.wait_for_timeout(1500)
+
+        if not cargado:
+            print("Aviso: no se detectaron textos '/ hour' o '/ task' antes de iniciar paginación.")
 
         for num_pagina in range(1, MAX_PAGINAS + 1):
             try:
