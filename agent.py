@@ -3,7 +3,7 @@ import os
 import re
 import time
 from datetime import datetime, timedelta, timezone
-from typing import List
+from typing import List, Optional, Tuple
 
 import requests
 from fpdf import FPDF
@@ -18,9 +18,21 @@ TELEGRAM_TOKEN = re.sub(r"\s+", "", os.environ["TELEGRAM_TOKEN"].strip().strip('
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip().strip('`"\'')
 
 SCORE_MINIMO = 60
+MAX_EVALUACIONES_POR_CORRIDA = 45
 SEEN_JOBS_FILE = "seen_jobs.json"
 MODELO_EVALUACION = "gemini-3.5-flash-lite"
 MODELO_RESPALDO = "gemini-3.8-flash"
+
+PATRONES_DESCARTE_RAPIDO = [
+    r"\bus only\b",
+    r"\bunited states only\b",
+    r"\bus parents\b",
+    r"\buk only\b",
+    r"\beu only\b",
+    r"\bcanada only\b",
+    r"\baustralia only\b",
+    r"\bmust own macbook\b",
+]
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
@@ -200,6 +212,14 @@ def guardar_vistos(vistos: set) -> None:
         print(f"Aviso guardando {SEEN_JOBS_FILE}: {e}")
 
 
+def prefiltro_local(vacante: dict) -> Optional[str]:
+    texto = f"{vacante.get('id', '')} {vacante.get('descripcion', '')}".lower()
+    for patron in PATRONES_DESCARTE_RAPIDO:
+        if re.search(patron, texto):
+            return patron
+    return None
+
+
 def obtener_vacantes() -> List[dict]:
     url_tablero = "https://work.mercor.com/explore"
     tarjetas_totales: List[dict] = []
@@ -354,7 +374,7 @@ def obtener_vacantes() -> List[dict]:
     return tarjetas_totales
 
 
-def evaluar_vacante(vacante: dict) -> EvaluacionVacante:
+def evaluar_vacante(vacante: dict) -> Tuple[EvaluacionVacante, bool]:
     prompt_usuario = (
         f"Título / ID: {vacante.get('id', '')}\n"
         f"URL: {vacante.get('url', '')}\n"
@@ -374,11 +394,20 @@ def evaluar_vacante(vacante: dict) -> EvaluacionVacante:
                 ),
             )
             if resp.parsed:
-                return resp.parsed
+                return resp.parsed, True
             if resp.text:
-                return EvaluacionVacante.model_validate_json(resp.text)
+                return EvaluacionVacante.model_validate_json(resp.text), True
         except Exception as e:
-            print(f"Aviso con modelo {modelo} en '{vacante.get('id', '')}': {e}")
+            msg_err = str(e)
+            print(f"Aviso con modelo {modelo} en '{vacante.get('id', '')}': {msg_err[:220]}")
+            if "429" in msg_err or "RESOURCE_EXHAUSTED" in msg_err:
+                return EvaluacionVacante(
+                    puntaje=0,
+                    razon_corta="Cuota diaria de Gemini agotada; se reintentará en la próxima corrida.",
+                    bullets_cv=[],
+                    preguntas_entrevista=[],
+                    resumen_perfil_adaptado="",
+                ), False
 
     raise RuntimeError(f"No se pudo evaluar la vacante '{vacante.get('id', '')}' con Gemini.")
 
@@ -411,15 +440,33 @@ def main() -> None:
     print(f"Total en tablero: {total_tablero} | Nuevas a revisar en este lote: {len(nuevas)}")
 
     aplicables_en_lote = 0
+    evaluadas_llm = 0
+    cuota_agotada = False
+
     for vacante in nuevas:
         clave = f"{vacante.get('id', '').strip()}|{vacante.get('url', '').strip()}"
+        motivo_descarte = prefiltro_local(vacante)
+        if motivo_descarte:
+            print(f"[0/100] {vacante.get('id', '')} -> DESCARTAR (prefiltro: {motivo_descarte})")
+            vistos.add(clave)
+            continue
+
+        if evaluadas_llm >= MAX_EVALUACIONES_POR_CORRIDA:
+            print(f"Límite de {MAX_EVALUACIONES_POR_CORRIDA} evaluaciones por corrida alcanzado; quedan para la próxima.")
+            break
+
         try:
-            eval_res = evaluar_vacante(vacante)
+            eval_res, exitosa = evaluar_vacante(vacante)
+            if not exitosa:
+                cuota_agotada = True
+                print("Deteniendo llamadas a Gemini por cuota 429 agotada.")
+                break
+
+            evaluadas_llm += 1
             decision = "APLICAR" if eval_res.puntaje >= SCORE_MINIMO else "DESCARTAR"
             print(f"[{eval_res.puntaje}/100] {vacante.get('id', '')} -> {decision}")
 
             vistos.add(clave)
-            guardar_vistos(vistos)
 
             if eval_res.puntaje >= SCORE_MINIMO:
                 aplicables_en_lote += 1
@@ -452,13 +499,14 @@ def main() -> None:
         except Exception as e:
             print(f"Error evaluando {vacante.get('id', '')}: {e}")
 
+    guardar_vistos(vistos)
     proxima_eval = calcular_proxima_ejecucion(intervalo_horas=2)
 
     if total_tablero == 0:
         resumen = (
             f"\U0001f4ca *Resumen de escaneo Mercor*\n"
-            f"\u2705 Ofertas evaluadas en este lote: *0* (acumulado vistos: *{len(vistos)}* | tablero sin cargar en esta corrida)\n"
-            f"\U0001f3af Vacantes recomendadas: *0*\n"
+            f"\u2705 Ofertas evaluadas en este lote: *{evaluadas_llm}* (acumulado vistos: *{len(vistos)}* | tablero sin cargar en esta corrida)\n"
+            f"\U0001f3af Vacantes recomendadas: *{aplicables_en_lote}*\n"
             f"\u23f3 Pendientes en tablero: *no disponible*\n"
             f"\U0001f552 Próxima evaluación en *{proxima_eval}*"
         )
@@ -466,11 +514,14 @@ def main() -> None:
         pendientes = max(0, total_tablero - len(vistos))
         resumen = (
             f"\U0001f4ca *Resumen de escaneo Mercor*\n"
-            f"\u2705 Ofertas evaluadas en este lote: *{len(nuevas)}* (acumulado: *{len(vistos)}/{total_tablero}*)\n"
+            f"\u2705 Ofertas evaluadas en este lote: *{evaluadas_llm}* (acumulado: *{len(vistos)}/{total_tablero}*)\n"
             f"\U0001f3af Vacantes recomendadas: *{aplicables_en_lote}*\n"
             f"\u23f3 Pendientes en tablero: *{pendientes}*\n"
             f"\U0001f552 Próxima evaluación en *{proxima_eval}*"
         )
+
+    if cuota_agotada:
+        resumen += "\n\u26a0\ufe0f *Nota:* Se alcanzó el límite diario de cuota de Gemini; se retomará cuando se reinicie."
 
     enviar_telegram(resumen)
 
