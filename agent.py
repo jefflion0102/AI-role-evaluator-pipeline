@@ -49,7 +49,7 @@ class EvaluacionVacante(BaseModel):
 def cargar_json(ruta, default):
     if not os.path.exists(ruta):
         return default
-    with open(ruta, "r", encoding="utf-8") as f:
+    with open(ruta, "r", encoding="utf-8-sig") as f:
         return json.load(f)
 
 
