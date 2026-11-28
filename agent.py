@@ -314,8 +314,8 @@ def enviar_telegram(texto):
         print(f"Telegram sendMessage falló ({resp.status_code}): {resp.text}")
 
 
-def enviar_pdf_telegram(ruta_pdf, f"\U0001f4ce CV adaptado para: {vacante['id']}")
-    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendDocument"
+def enviar_pdf_telegram(ruta_pdf, caption):
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendDocument"
     with open(ruta_pdf, "rb") as f:
         resp = requests.post(
             url,
@@ -325,7 +325,6 @@ def enviar_pdf_telegram(ruta_pdf, f"\U0001f4ce CV adaptado para: {vacante['id']}
         )
     if not resp.ok:
         print(f"Telegram sendDocument falló ({resp.status_code}): {resp.text}")
-
 
 def calcular_proxima_ejecucion(intervalo_horas=2):
     ahora_utc = datetime.now(timezone.utc)
