@@ -220,6 +220,7 @@ def evaluar_con_llm(perfil, vacante):
         except Exception as e:
             ultimo_error = e
             print(f"Modelo {modelo} falló evaluando vacante ({e}), probando respaldo...")
+            time.sleep(2)
 
     raise RuntimeError(f"Ningún modelo pudo evaluar la vacante: {ultimo_error}")
 
@@ -262,6 +263,7 @@ def adaptar_cv_html(cv_base, vacante):
         except Exception as e:
             ultimo_error = e
             print(f"Modelo {modelo} falló generando el CV ({e}), probando respaldo...")
+            time.sleep(2)
     raise RuntimeError(f"Ningún modelo pudo generar el CV en este momento: {ultimo_error}")
 
 
@@ -287,70 +289,5 @@ def guardar_html_como_pdf(html_str, ruta_pdf):
 
 
 def enviar_telegram(texto):
-    url = limpiar_url(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage")
-    payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode": "Markdown"}
-    resp = requests.post(url, json=payload, timeout=15)
-    if not resp.ok:
-        payload.pop("parse_mode", None)
-        requests.post(url, json=payload, timeout=15)
-
-
-def enviar_pdf_telegram(ruta_pdf, caption):
-    url = limpiar_url(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendDocument")
-    with open(ruta_pdf, "rb") as f:
-        requests.post(
-            url,
-            data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption},
-            files={"document": f},
-            timeout=30,
-        )
-        
-def main():
-    perfil = cargar_json(PROFILE_FILE, {})
-    vistos = set(cargar_json(SEEN_FILE, []))
-    cv_base = open(CV_BASE_FILE, "r", encoding="utf-8-sig").read() if os.path.exists(CV_BASE_FILE) else ""
-
-    nuevas = obtener_vacantes(vistos)
-
-    for vacante in nuevas:
-        ruta_pdf = None
-        try:
-            eval_res = evaluar_con_llm(perfil, vacante)
-            vistos.add(vacante["id"])
-            guardar_json(SEEN_FILE, sorted(list(vistos)))
-            print(f"[{eval_res.puntaje}/100] {vacante['id']} -> {'APLICAR' if eval_res.aplicar else 'DESCARTAR'}")
-
-            if eval_res.aplicar and eval_res.puntaje >= SCORE_MINIMO:
-                bullets = "\n".join([f"• {b}" for b in eval_res.bullets_cv])
-                preguntas = "\n".join([f"- {q}" for q in eval_res.preguntas_entrevista])
-
-                msg = (
-                    f"🎯 *Nueva vacante en Mercor ({eval_res.puntaje}/100)*\n"
-                    f"📌 *{vacante['id']}*\n"
-                    f"🔗 {vacante['url']}\n\n"
-                    f"💡 *Por qué encajas:* {eval_res.razon_corta}\n\n"
-                    f"📄 *Destaca en tu CV:*\n{bullets}\n\n"
-                    f"🎤 *Prepárate para estas preguntas:*\n{preguntas}"
-                )
-                enviar_telegram(msg)
-
-                if cv_base:
-                    nombre_limpio = "".join(c if c.isalnum() else "_" for c in vacante["id"])[:35]
-                    ruta_pdf = f"CV_{nombre_limpio}.pdf"
-                    html_cv = adaptar_cv_html(cv_base, vacante)
-                    guardar_html_como_pdf(html_cv, ruta_pdf)
-                    enviar_pdf_telegram(ruta_pdf, f"📎 CV adaptado para: {vacante['id']}")
-        except Exception as e:
-            print(f"Error evaluando {vacante['id']}: {e}")
-        finally:
-            if ruta_pdf and os.path.exists(ruta_pdf):
-                try:
-                    os.remove(ruta_pdf)
-                except Exception:
-                    pass
-
-        time.sleep(4.5)
-
-
-if __name__ == "__main__":
-    main()
+    url = limpiar_url(f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendMessage")
+    payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode":
