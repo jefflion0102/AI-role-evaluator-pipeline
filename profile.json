@@ -1,23 +1,34 @@
-{
+﻿{
   "nombre": "Jeffry Stevan León Rudas",
   "ubicacion": "Bogotá, Colombia (disponible para trabajo remoto internacional, NO residente en EE. UU.)",
-  "idiomas": ["Español (Nativo - Colombia / LATAM)", "Inglés (Profesional B2)"],
+  "idiomas": [
+    "Español (Nativo - Colombia / LATAM)",
+    "Inglés (Profesional B2)"
+  ],
   "tarifa_minima_usd": 15,
   "roles_objetivo": [
-    "Bilingual AI Evaluator / Trainer (English-Spanish)",
-    "Content Moderation & Policy Specialist",
-    "Internet Culture / Language / Audio Evaluator",
-    "Technical Support / Systems & Electronics Specialist",
-    "Customer Operations / Financial Services / QA",
-    "Generalist AI Task Contributor"
+    "Bilingual AI Evaluator / Generalist (English-Spanish)",
+    "AI Rubric Auditor & Workflow Specialist",
+    "Content & Policy Operations Specialist",
+    "Technical QA & Automation / Systems Specialist",
+    "Customer Operations & Financial Services Specialist"
   ],
-  "habilidades": [
-    "Evaluación de respuestas de IA, rúbricas y anotación de datos",
-    "Cultura de internet LATAM, slang, memes y análisis lingüístico bilingüe",
-    "Políticas de plataforma, resolución de disputas y soporte bilingüe (Airbnb / Capital One)",
-    "Electrónica, instrumentación industrial, diagnóstico de fallas y reportes técnicos (Johnson Controls / TYCO)",
-    "Windows, macOS, QA, documentación técnica"
+  "habilidades_top_5": [
+    "AI Output Evaluation & RLHF",
+    "Rubric Creation & Auditing",
+    "Bilingual English–Spanish (LATAM)",
+    "Policy Compliance & Dispute Resolution",
+    "Quality Assurance (QA) & Technical Documentation"
   ],
   "experiencia_anos": 8,
-  "educacion": "Tecnólogo en Electrónica e Instrumentación Industrial (SENA), Inglés B1-B2 (Colombo Americano), Bachiller con énfasis en Administración de Empresas"
+  "experiencia_resumen": {
+    "mercor_ai_workflows": "Oct 2026 – Present: flujos de trabajo de IA y demostraciones técnicas grabadas.",
+    "airbnb_sutherland": "Nov 2023 – Sep 2026: 15–30 casos diarios multicanal (llamadas, mensajería, correo) con 97% de QA y seguimiento multi-touchpoint.",
+    "capital_one_concentrix": "Feb 2023 – Nov 2023: 45–60 llamadas diarias bilingües de cobranza y cumplimiento de políticas.",
+    "johnson_controls_tyco": "Oct 2017 – Feb 2023: configuración e integración multimarca de control de acceso, CCTV, alarmas de incendio y automatización, diagnóstico de fallas e informes técnicos."
+  },
+  "proyectos": [
+    "Automated AI Job Evaluation Agent (Python, Playwright, Gemini API, GitHub Actions)"
+  ],
+  "educacion": "Tecnólogo en Electrónica e Instrumentación Industrial (SENA), Inglés B1-B2 (Centro Colombo Americano)"
 }
