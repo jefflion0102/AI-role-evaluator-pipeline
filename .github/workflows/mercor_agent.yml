@@ -1,4 +1,4 @@
-﻿name: Mercor Job Agent
+﻿name: AI Role Evaluator Pipeline
 
 on:
   schedule:
