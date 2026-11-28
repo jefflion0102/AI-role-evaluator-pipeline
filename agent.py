@@ -314,7 +314,7 @@ def enviar_telegram(texto):
         print(f"Telegram sendMessage falló ({resp.status_code}): {resp.text}")
 
 
-def enviar_pdf_telegram(ruta_pdf, caption):
+def enviar_pdf_telegram(ruta_pdf, f"\U0001f4ce CV adaptado para: {vacante['id']}")
     url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendDocument"
     with open(ruta_pdf, "rb") as f:
         resp = requests.post(
@@ -369,12 +369,12 @@ def main():
                 preguntas = "\n".join([f"- {q}" for q in eval_res.preguntas_entrevista])
 
                 msg = (
-                    f"🎯 *Nueva vacante en Mercor ({eval_res.puntaje}/100)*\n"
-                    f"📌 *{vacante['id']}*\n"
-                    f"🔗 {vacante['url']}\n\n"
-                    f"💡 *Por qué encajas:* {eval_res.razon_corta}\n\n"
-                    f"📄 *Destaca en tu CV:*\n{bullets}\n\n"
-                    f"🎤 *Prepárate para estas preguntas:*\n{preguntas}"
+                    f"\U0001f3af *Nueva vacante en Mercor ({eval_res.puntaje}/100)*\n"
+                    f"\U0001f4cc *{vacante['id']}*\n"
+                    f"\U0001f517 {vacante['url']}\n\n"
+                    f"\U0001f4a1 *Por qué encajas:* {eval_res.razon_corta}\n\n"
+                    f"\U0001f4c4 *Destaca en tu CV:*\n{bullets}\n\n"
+                    f"\U0001f3a4 *Prepárate para estas preguntas:*\n{preguntas}"
                 )
                 enviar_telegram(msg)
 
@@ -398,11 +398,11 @@ def main():
     pendientes = max(0, total_tablero - len(vistos))
     proxima_eval = calcular_proxima_ejecucion(intervalo_horas=2)
     resumen = (
-        f"📊 *Resumen de escaneo Mercor*\n"
-        f"✅ Ofertas evaluadas en este lote: *{len(nuevas)}* (acumulado: *{len(vistos)}/{total_tablero}*)\n"
-        f"🎯 Vacantes recomendadas: *{aplicables_en_lote}*\n"
-        f"⏳ Pendientes en tablero: *{pendientes}*\n"
-        f"🕒 Próxima evaluación en *{proxima_eval}*"
+        f"\U0001f4ca *Resumen de escaneo Mercor*\n"
+        f"\u2705 Ofertas evaluadas en este lote: *{len(nuevas)}* (acumulado: *{len(vistos)}/{total_tablero}*)\n"
+        f"\U0001f3af Vacantes recomendadas: *{aplicables_en_lote}*\n"
+        f"\u23f3 Pendientes en tablero: *{pendientes}*\n"
+        f"\U0001f552 Próxima evaluación en *{proxima_eval}*"
     )
     enviar_telegram(resumen)
 
