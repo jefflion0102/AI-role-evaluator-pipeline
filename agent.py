@@ -287,7 +287,7 @@ def guardar_html_como_pdf(html_str, ruta_pdf):
 
 
 def enviar_telegram(texto):
-    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendMessage"
+    url = limpiar_url(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage")
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode": "Markdown"}
     resp = requests.post(url, json=payload, timeout=15)
     if not resp.ok:
@@ -296,7 +296,7 @@ def enviar_telegram(texto):
 
 
 def enviar_pdf_telegram(ruta_pdf, caption):
-    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendDocument"
+    url = limpiar_url(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendDocument")
     with open(ruta_pdf, "rb") as f:
         requests.post(
             url,
@@ -304,8 +304,7 @@ def enviar_pdf_telegram(ruta_pdf, caption):
             files={"document": f},
             timeout=30,
         )
-
-
+        
 def main():
     perfil = cargar_json(PROFILE_FILE, {})
     vistos = set(cargar_json(SEEN_FILE, []))
