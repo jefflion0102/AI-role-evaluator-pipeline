@@ -21,9 +21,9 @@ CV_BASE_FILE = "cv_base.txt"
 MODELOS_EVALUACION = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 MODELOS_CV = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
-TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
-TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip().strip("`"'\" ")
+TELEGRAM_TOKEN = re.sub(r"\s+", "", os.environ["TELEGRAM_TOKEN"].strip().strip("`"'\" "))
+TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip().strip("`"'\" ")
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
@@ -315,7 +315,8 @@ def enviar_telegram(texto):
 
 
 def enviar_pdf_telegram(ruta_pdf, caption):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendDocument"
+    token_limpio = TELEGRAM_TOKEN.removeprefix("https://api.telegram.org/bot").removeprefix("http://api.telegram.org/bot").strip()
+    url = f"https://api.telegram.org/bot{token_limpio}/sendDocument"
     with open(ruta_pdf, "rb") as f:
         resp = requests.post(
             url,
