@@ -248,18 +248,14 @@ def guardar_html_como_pdf(html_str, ruta_pdf):
         browser.close()
 
 
-def enviar_telegram(mensaje):
+def enviar_telegram(texto):
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-    requests.post(
-        url,
-        json={
-            "chat_id": TELEGRAM_CHAT_ID,
-            "text": mensaje,
-            "parse_mode": "Markdown",
-            "disable_web_page_preview": True,
-        },
-        timeout=15,
-    )
+    payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode": "Markdown"}
+    resp = requests.post(url, json=payload, timeout=15)
+    if not resp.ok:
+        # Si Telegram rechaza el formato Markdown, reenviar en texto plano
+        payload.pop("parse_mode")
+        requests.post(url, json=payload, timeout=15)
 
 
 def enviar_pdf_telegram(ruta_pdf, caption):
