@@ -109,9 +109,14 @@ def obtener_vacantes(vistos):
             print(f"Página {num_pagina}: {agregadas} vacantes leídas (acumulado: {len(tarjetas_totales)})")
 
             # Bajar al final de la página para asegurar que la paginación sea visible
-            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            page.wait_for_timeout(800)
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=10000)
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                page.wait_for_timeout(800)
+            except Exception:
+                page.wait_for_timeout(2000)
 
+        
             next_btn = page.get_by_text("Next", exact=False).last
             if next_btn.count() == 0:
                 print("Fin de paginación: no se encontró el botón Next.")
