@@ -21,7 +21,7 @@ SCORE_MINIMO = 60
 MAX_EVALUACIONES_POR_CORRIDA = 45
 SEEN_JOBS_FILE = "seen_jobs.json"
 MODELO_EVALUACION = "gemini-3.5-flash-lite"
-MODELO_RESPALDO = "gemini-3.8-flash"
+MODELO_RESPALDO = "gemini-4-hydrogen"
 
 PATRONES_DESCARTE_RAPIDO = [
     r"\bus only\b",
@@ -495,7 +495,7 @@ def main() -> None:
                         except Exception:
                             pass
 
-            time.sleep(4.5)
+            time.sleep(6.0)
         except Exception as e:
             print(f"Error evaluando {vacante.get('id', '')}: {e}")
 
