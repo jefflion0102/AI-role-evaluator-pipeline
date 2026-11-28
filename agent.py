@@ -145,30 +145,34 @@ def obtener_vacantes(vistos):
                 pass
 
             next_locator = page.locator(
-                'button:has-text("Next"), a:has-text("Next"), '
-                'button[aria-label*="next" i], a[aria-label*="next" i]'
-            ).last
-
-            if next_locator.count() == 0:
+                'button:has-text("Next"), a:has-text("Next"), [role="button"]:has-text("Next")'
+            )
+            total_next = next_locator.count()
+            if total_next == 0:
                 print("Fin de paginación: no se encontró el botón Next.")
                 break
 
-            try:
-                aria_disabled = next_locator.get_attribute("aria-disabled")
-                clase = (next_locator.get_attribute("class") or "").lower()
-                if aria_disabled == "true" or "disabled" in clase or next_locator.is_disabled():
-                    print("Fin de paginación: botón Next deshabilitado.")
+            avanzado = False
+            for idx in range(total_next - 1, -1, -1):
+                candidato = next_locator.nth(idx)
+                try:
+                    if not candidato.is_visible():
+                        continue
+                    aria_disabled = candidato.get_attribute("aria-disabled")
+                    disabled_attr = candidato.get_attribute("disabled")
+                    if aria_disabled == "true" or disabled_attr is not None or candidato.is_disabled():
+                        continue
+                    candidato.scroll_into_view_if_needed(timeout=5000)
+                    page.wait_for_timeout(400)
+                    candidato.click(timeout=5000)
+                    page.wait_for_timeout(3500)
+                    avanzado = True
                     break
-            except Exception:
-                pass
+                except Exception:
+                    continue
 
-            try:
-                next_locator.scroll_into_view_if_needed(timeout=5000)
-                page.wait_for_timeout(400)
-                next_locator.click(timeout=5000)
-                page.wait_for_timeout(3000)
-            except Exception as e:
-                print(f"No se pudo avanzar de página: {e}")
+            if not avanzado:
+                print("Fin de paginación: no se pudo activar un botón Next habilitado.")
                 break
 
         nuevas = [v for v in tarjetas_totales if v["id"] not in vistos][:MAX_NUEVAS_POR_CORRIDA]
@@ -199,8 +203,7 @@ def obtener_vacantes(vistos):
 
         browser.close()
     return vacantes_con_detalle
-
-
+    
 def evaluar_con_llm(perfil, vacante):
     """Envía el perfil y la vacante completa a Gemini para evaluación estructurada."""
     prompt = f"""
