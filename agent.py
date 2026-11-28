@@ -1,4 +1,4 @@
-import json
+﻿import json
 import os
 import time
 import requests
@@ -8,13 +8,16 @@ from google import genai
 from google.genai import types
 
 # --- CONFIGURACIÓN ---
-MERCOR_URL = "https://work.mercor.com/explore"
+MERCOR_URL = "[https://work.mercor.com/explore](https://work.mercor.com/explore)"
 SCORE_MINIMO = 75
 MAX_PAGINAS = 25
 MAX_NUEVAS_POR_CORRIDA = 40
 SEEN_FILE = "seen_jobs.json"
 PROFILE_FILE = "profile.json"
 CV_BASE_FILE = "cv_base.txt"
+
+MODELOS_EVALUACION = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+MODELOS_CV = ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
@@ -27,10 +30,10 @@ Eres un agente reclutador personal experto en la plataforma Mercor.
 Tu trabajo es filtrar vacantes con criterio estricto para ahorrarle tiempo al candidato.
 
 REGLAS OBLIGATORIAS:
-1. Si la vacante exige residencia en EE. UU. ("US Only", "US-based", "UK Only") o un país distinto a Colombia, asigna puntaje 0 y aplicar = false.
-2. Si exige títulos que el candidato no tiene (PhD, Medicina, Derecho, Ingeniería Civil/Química, Finanzas institucionales/Trading profesional), asigna puntaje bajo (<30) y aplicar = false.
-3. Prioriza roles remotos globales, bilingües (ES/EN), evaluación de IA, cultura de internet, soporte técnico, operaciones, electrónica/hardware, QA o generalistas.
-4. Nunca inventes experiencia: los bullets deben basarse únicamente en el perfil del candidato.
+1. Si la vacante exige residencia en EE. UU. ("US Only", "US-based", "UK Only", "EU Only") o un país distinto a Colombia (salvo roles remotos globales sin restricción geográfica), asigna puntaje 0 y aplicar = false.
+2. Si exige títulos profesionales o licencias que el candidato no tiene (PhD, Medicina, Enfermería/RN/LPN, Derecho, Ingeniería Civil/Química/Eléctrica colegiada, Finanzas institucionales/Trading profesional), asigna puntaje bajo (<30) y aplicar = false.
+3. Prioriza roles remotos globales, bilingües (ES/EN), evaluación de IA, rúbricas/QA, cultura de internet LATAM, operaciones/políticas, soporte técnico, electrónica/sistemas integrados o generalistas.
+4. Nunca inventes experiencia ni títulos: los bullets y el contexto deben basarse únicamente en el perfil y CV base del candidato.
 5. Las preguntas de entrevista deben estar en inglés (como las entrevistas de IA de Mercor) y enfocadas en lo que esa vacante evalúa.
 """
 
@@ -56,7 +59,7 @@ def guardar_json(ruta, data):
 
 
 def obtener_vacantes(vistos):
-    """Recorre todas las páginas de Mercor y solo abre el detalle de las vacantes nuevas."""
+    """Recorre las páginas de Mercor y solo abre el detalle de las vacantes nuevas."""
     tarjetas_totales = []
     ids_en_esta_corrida = set()
 
@@ -92,7 +95,7 @@ def obtener_vacantes(vistos):
                     const href = linkEl ? linkEl.getAttribute('href') : '';
                     resultados.push({
                         id: primeraLinea,
-                        url: href ? (href.startsWith('http') ? href : 'https://work.mercor.com' + href) : 'https://work.mercor.com/explore',
+                        url: href ? (href.startsWith('http') ? href : '[https://work.mercor.com](https://work.mercor.com)' + href) : '[https://work.mercor.com/explore](https://work.mercor.com/explore)',
                         contenido: texto
                     });
                 }
@@ -108,7 +111,6 @@ def obtener_vacantes(vistos):
 
             print(f"Página {num_pagina}: {agregadas} vacantes leídas (acumulado: {len(tarjetas_totales)})")
 
-            # Bajar al final de la página para asegurar que la paginación sea visible
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=10000)
                 page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
@@ -116,7 +118,6 @@ def obtener_vacantes(vistos):
             except Exception:
                 page.wait_for_timeout(2000)
 
-        
             next_btn = page.get_by_text("Next", exact=False).last
             if next_btn.count() == 0:
                 print("Fin de paginación: no se encontró el botón Next.")
@@ -143,13 +144,13 @@ def obtener_vacantes(vistos):
                 print(f"No se pudo avanzar de página: {e}")
                 break
 
-        # Filtrar solo las nuevas y limitar el lote para cuidar la cuota de Gemini
         nuevas = [v for v in tarjetas_totales if v["id"] not in vistos][:MAX_NUEVAS_POR_CORRIDA]
         print(f"Total en tablero: {len(tarjetas_totales)} | Nuevas a revisar en este lote: {len(nuevas)}")
 
         vacantes_con_detalle = []
         for v in nuevas:
             if v["url"] != MERCOR_URL:
+                detalle_page = None
                 try:
                     detalle_page = browser.new_page()
                     detalle_page.goto(v["url"], wait_until="domcontentloaded", timeout=30000)
@@ -157,13 +158,19 @@ def obtener_vacantes(vistos):
                     texto_completo = detalle_page.evaluate("() => document.body.innerText || ''").strip()
                     if len(texto_completo) > len(v["contenido"]):
                         v["contenido"] = texto_completo[:4000]
-                    detalle_page.close()
                 except Exception as e:
                     print(f"No se pudo leer detalle de {v['id']}: {e}")
+                finally:
+                    if detalle_page is not None:
+                        try:
+                            detalle_page.close()
+                        except Exception:
+                            pass
             vacantes_con_detalle.append(v)
 
         browser.close()
     return vacantes_con_detalle
+
 
 def evaluar_con_llm(perfil, vacante):
     """Envía el perfil y la vacante completa a Gemini para evaluación estructurada."""
@@ -175,17 +182,25 @@ def evaluar_con_llm(perfil, vacante):
     {vacante['contenido']}
     """
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            response_mime_type="application/json",
-            response_schema=EvaluacionVacante,
-            temperature=0.2,
-        ),
-    )
-    return EvaluacionVacante.model_validate_json(response.text)
+    ultimo_error = None
+    for modelo in MODELOS_EVALUACION:
+        try:
+            response = client.models.generate_content(
+                model=modelo,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    response_mime_type="application/json",
+                    response_schema=EvaluacionVacante,
+                    temperature=0.2,
+                ),
+            )
+            return EvaluacionVacante.model_validate_json(response.text)
+        except Exception as e:
+            ultimo_error = e
+            print(f"Modelo {modelo} falló evaluando vacante ({e}), probando respaldo...")
+
+    raise RuntimeError(f"Ningún modelo pudo evaluar la vacante: {ultimo_error}")
 
 
 def adaptar_cv_html(cv_base, vacante):
@@ -198,7 +213,7 @@ def adaptar_cv_html(cv_base, vacante):
     1. TITULAR (HEADLINE): Agrega o cambia el subtítulo debajo del nombre para que coincida exactamente con el rol de la vacante.
     2. PROFESSIONAL SUMMARY: Máximo 3 líneas, enfocado en los requisitos y palabras clave exactas de esta oferta.
     3. CORE SKILLS: Incluye ÚNICAMENTE las habilidades relevantes para esta vacante (máximo 4 líneas compactas). ELIMINA por completo cualquier mención a redes sociales (Instagram, TikTok, Reddit, Discord, X, YouTube, Facebook) o cultura de internet, A MENOS QUE la vacante pida explícitamente redes sociales, memes o moderación de comunidades.
-    4. EXPERIENCIA Y PROYECTOS: Máximo 2 a 3 bullets concisos por rol, resaltando lo más pertinente a la oferta (ej. técnico/hardware/visión -> inspección física, instrumentación y reportes en Johnson Controls/TYCO; operaciones/políticas -> Airbnb y Capital One; IA -> evaluación de prompts, rúbricas y QA). Omite proyectos o detalles informales que no sumen al rol.
+    4. EXPERIENCIA Y PROYECTOS: Máximo 2 a 3 bullets concisos por rol, resaltando lo más pertinente a la oferta (ej. evaluación de IA, rúbricas y QA; operaciones, políticas y resolución de disputas; o integración de sistemas, inspección, diagnóstico de fallas y automatización en Python/Playwright/Gemini/GitHub Actions). Omite detalles que no sumen al rol.
     5. VERACIDAD: NUNCA inventes empresas, fechas, títulos ni experiencia que no estén en el CV base.
     6. FORMATO ESTRICTO (1 SOLA PÁGINA): Devuelve ÚNICAMENTE código HTML completo con CSS inline en <style> (sin bloques ```html).
        - Diseño limpio, minimalista, blanco y negro, en el idioma de la vacante.
@@ -214,7 +229,8 @@ def adaptar_cv_html(cv_base, vacante):
     VACANTE OBJETIVO (DESCRIPCIÓN COMPLETA):
     {vacante['contenido']}
     """
-    for modelo in ["gemini-4-hydrogen", "gemini-3.7-flash", "gemini-3.5-flash-lite"]:
+    ultimo_error = None
+    for modelo in MODELOS_CV:
         try:
             response = client.models.generate_content(
                 model=modelo,
@@ -223,8 +239,9 @@ def adaptar_cv_html(cv_base, vacante):
             )
             return response.text.strip().replace("```html", "").replace("```", "").strip()
         except Exception as e:
+            ultimo_error = e
             print(f"Modelo {modelo} falló generando el CV ({e}), probando respaldo...")
-    raise RuntimeError("Ningún modelo pudo generar el CV en este momento.")
+    raise RuntimeError(f"Ningún modelo pudo generar el CV en este momento: {ultimo_error}")
 
 
 def guardar_html_como_pdf(html_str, ruta_pdf):
@@ -235,7 +252,7 @@ def guardar_html_como_pdf(html_str, ruta_pdf):
         page.set_content(html_str, wait_until="load")
 
         altura_contenido = page.evaluate("() => document.body.scrollHeight")
-        altura_maxima = 970  # Altura útil de una hoja Letter con márgenes de 9mm
+        altura_maxima = 970
         escala = 1.0 if altura_contenido <= altura_maxima else max(0.75, round(altura_maxima / altura_contenido, 2))
 
         page.pdf(
@@ -253,8 +270,7 @@ def enviar_telegram(texto):
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode": "Markdown"}
     resp = requests.post(url, json=payload, timeout=15)
     if not resp.ok:
-        # Si Telegram rechaza el formato Markdown, reenviar en texto plano
-        payload.pop("parse_mode")
+        payload.pop("parse_mode", None)
         requests.post(url, json=payload, timeout=15)
 
 
@@ -267,7 +283,7 @@ def enviar_pdf_telegram(ruta_pdf, caption):
             files={"document": f},
             timeout=30,
         )
-        
+
 
 def main():
     perfil = cargar_json(PROFILE_FILE, {})
@@ -277,6 +293,7 @@ def main():
     nuevas = obtener_vacantes(vistos)
 
     for vacante in nuevas:
+        ruta_pdf = None
         try:
             eval_res = evaluar_con_llm(perfil, vacante)
             vistos.add(vacante["id"])
@@ -305,6 +322,12 @@ def main():
                     enviar_pdf_telegram(ruta_pdf, f"📎 CV adaptado para: {vacante['id']}")
         except Exception as e:
             print(f"Error evaluando {vacante['id']}: {e}")
+        finally:
+            if ruta_pdf and os.path.exists(ruta_pdf):
+                try:
+                    os.remove(ruta_pdf)
+                except Exception:
+                    pass
 
         time.sleep(4.5)
 
