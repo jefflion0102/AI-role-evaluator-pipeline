@@ -1,5 +1,6 @@
-﻿import json
+import json
 import os
+import re
 import time
 import requests
 from pydantic import BaseModel
@@ -58,15 +59,32 @@ def guardar_json(ruta, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
+def limpiar_url(raw_url, fallback="https://work.mercor.com/explore"):
+    if not raw_url:
+        return fallback
+    s = str(raw_url).strip()
+    match = re.search(r"\]\((https?://[^)\s]+)\)", s)
+    if match:
+        s = match.group(1)
+    s = s.strip("[]()\"' ")
+    urls = re.findall(r"https?://[^\s\]\)\"']+", s)
+    if urls:
+        return urls[-1]
+    if s.startswith("/"):
+        return f"https://work.mercor.com{s}"
+    return s if s.startswith("http") else fallback
+
+
 def obtener_vacantes(vistos):
     """Recorre las páginas de Mercor y solo abre el detalle de las vacantes nuevas."""
     tarjetas_totales = []
     ids_en_esta_corrida = set()
+    url_base = limpiar_url(MERCOR_URL)
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        page.goto(MERCOR_URL, wait_until="domcontentloaded", timeout=60000)
+        page.goto(url_base, wait_until="domcontentloaded", timeout=60000)
         page.wait_for_timeout(4000)
 
         try:
@@ -92,10 +110,10 @@ def obtener_vacantes(vistos):
                     vistosLocal.add(primeraLinea);
 
                     const linkEl = el.tagName === 'A' ? el : (el.closest('a') || el.querySelector('a'));
-                    const href = linkEl ? linkEl.getAttribute('href') : '';
+                    const href = linkEl ? (linkEl.getAttribute('href') || '') : '';
                     resultados.push({
                         id: primeraLinea,
-                        url: href ? (href.startsWith('http') ? href : '[https://work.mercor.com](https://work.mercor.com)' + href) : '[https://work.mercor.com/explore](https://work.mercor.com/explore)',
+                        url: href,
                         contenido: texto
                     });
                 }
@@ -104,6 +122,7 @@ def obtener_vacantes(vistos):
 
             agregadas = 0
             for t in tarjetas_pagina:
+                t["url"] = limpiar_url(t.get("url"), fallback=url_base)
                 if t["id"] not in ids_en_esta_corrida:
                     ids_en_esta_corrida.add(t["id"])
                     tarjetas_totales.append(t)
@@ -149,11 +168,13 @@ def obtener_vacantes(vistos):
 
         vacantes_con_detalle = []
         for v in nuevas:
-            if v["url"] != MERCOR_URL:
+            detalle_url = limpiar_url(v.get("url"), fallback=url_base)
+            v["url"] = detalle_url
+            if detalle_url != url_base:
                 detalle_page = None
                 try:
                     detalle_page = browser.new_page()
-                    detalle_page.goto(v["url"], wait_until="domcontentloaded", timeout=30000)
+                    detalle_page.goto(detalle_url, wait_until="domcontentloaded", timeout=30000)
                     detalle_page.wait_for_timeout(2500)
                     texto_completo = detalle_page.evaluate("() => document.body.innerText || ''").strip()
                     if len(texto_completo) > len(v["contenido"]):
@@ -210,18 +231,18 @@ def adaptar_cv_html(cv_base, vacante):
     Adapta estratégicamente el CV base para que parezca hecho a la medida de la vacante objetivo.
 
     REGLAS DE ADAPTACIÓN OBLIGATORIAS:
-    1. TITULAR (HEADLINE): Agrega o cambia el subtítulo debajo del nombre para que coincida exactamente con el rol de la vacante.
-    2. PROFESSIONAL SUMMARY: Máximo 3 líneas, enfocado en los requisitos y palabras clave exactas de esta oferta.
-    3. CORE SKILLS: Incluye ÚNICAMENTE las habilidades relevantes para esta vacante (máximo 4 líneas compactas). ELIMINA por completo cualquier mención a redes sociales (Instagram, TikTok, Reddit, Discord, X, YouTube, Facebook) o cultura de internet, A MENOS QUE la vacante pida explícitamente redes sociales, memes o moderación de comunidades.
-    4. EXPERIENCIA Y PROYECTOS: Máximo 2 a 3 bullets concisos por rol, resaltando lo más pertinente a la oferta (ej. evaluación de IA, rúbricas y QA; operaciones, políticas y resolución de disputas; o integración de sistemas, inspección, diagnóstico de fallas y automatización en Python/Playwright/Gemini/GitHub Actions). Omite detalles que no sumen al rol.
-    5. VERACIDAD: NUNCA inventes empresas, fechas, títulos ni experiencia que no estén en el CV base.
-    6. FORMATO ESTRICTO (1 SOLA PÁGINA): Devuelve ÚNICAMENTE código HTML completo con CSS inline en <style> (sin bloques ```html).
-       - Diseño limpio, minimalista, blanco y negro, en el idioma de la vacante.
-       - Usa font-family: Arial, Helvetica, sans-serif; font-size: 9pt; line-height: 1.22; margin: 0; padding: 0;.
-       - Títulos de sección compactos (margin-top: 7px; margin-bottom: 3px; border-bottom: 1px solid #000; font-size: 10pt;).
-       - Todas las experiencias y proyectos DEBEN usar <ul> con <li> y viñetas visibles (margin: 2px 0; padding-left: 16px;).
-       - Aplica white-space: nowrap; a todas las fechas para que nunca se partan en dos líneas.
-       - Todo el contenido (incluyendo EDUCATION) DEBE caber en una sola página tamaño Letter.
+1. TITULAR (HEADLINE): Agrega o cambia el subtítulo debajo del nombre para que coincida exactamente con el rol de la vacante.
+2. PROFESSIONAL SUMMARY: Máximo 3 líneas, enfocado en los requisitos y palabras clave exactas de esta oferta.
+3. CORE SKILLS: Incluye ÚNICAMENTE las habilidades relevantes para esta vacante (máximo 4 líneas compactas). ELIMINA por completo cualquier mención a redes sociales (Instagram, TikTok, Reddit, Discord, X, YouTube, Facebook) o cultura de internet, A MENOS QUE la vacante pida explícitamente redes sociales, memes o moderación de comunidades.
+4. EXPERIENCIA Y PROYECTOS: Máximo 2 a 3 bullets concisos por rol, resaltando lo más pertinente a la oferta (ej. evaluación de IA, rúbricas y QA; operaciones, políticas y resolución de disputas; o integración de sistemas, inspección, diagnóstico de fallas y automatización en Python/Playwright/Gemini/GitHub Actions). Omite detalles que no sumen al rol.
+5. VERACIDAD: NUNCA inventes empresas, fechas, títulos ni experiencia que no estén en el CV base.
+6. FORMATO ESTRICTO (1 SOLA PÁGINA): Devuelve ÚNICAMENTE código HTML completo con CSS inline en <style> (sin bloques ```html).
+  - Diseño limpio, minimalista, blanco y negro, en el idioma de la vacante.
+  - Usa font-family: Arial, Helvetica, sans-serif; font-size: 9pt; line-height: 1.22; margin: 0; padding: 0;.
+  - Títulos de sección compactos (margin-top: 7px; margin-bottom: 3px; border-bottom: 1px solid #000; font-size: 10pt;).
+  - Todas las experiencias y proyectos DEBEN usar <ul> con <li> y viñetas visibles (margin: 2px 0; padding-left: 16px;).
+  - Aplica white-space: nowrap; a todas las fechas para que nunca se partan en dos líneas.
+  - Todo el contenido (incluyendo EDUCATION) DEBE caber en una sola página tamaño Letter.
 
     CV BASE DEL CANDIDATO:
     {cv_base}
@@ -266,7 +287,7 @@ def guardar_html_como_pdf(html_str, ruta_pdf):
 
 
 def enviar_telegram(texto):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendMessage"
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode": "Markdown"}
     resp = requests.post(url, json=payload, timeout=15)
     if not resp.ok:
@@ -275,7 +296,7 @@ def enviar_telegram(texto):
 
 
 def enviar_pdf_telegram(ruta_pdf, caption):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendDocument"
+    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendDocument"
     with open(ruta_pdf, "rb") as f:
         requests.post(
             url,
@@ -288,7 +309,7 @@ def enviar_pdf_telegram(ruta_pdf, caption):
 def main():
     perfil = cargar_json(PROFILE_FILE, {})
     vistos = set(cargar_json(SEEN_FILE, []))
-    cv_base = open(CV_BASE_FILE, "r", encoding="utf-8").read() if os.path.exists(CV_BASE_FILE) else ""
+    cv_base = open(CV_BASE_FILE, "r", encoding="utf-8-sig").read() if os.path.exists(CV_BASE_FILE) else ""
 
     nuevas = obtener_vacantes(vistos)
 
