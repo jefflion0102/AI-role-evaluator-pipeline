@@ -1,4 +1,4 @@
-# Mercor Job Evaluation Agent
+# AI Role Evaluator Pipelin
 
 Automated cloud pipeline built in Python to monitor job listings on Mercor, evaluate role fit using the Gemini API, generate tailored PDF resumes, and send real-time notifications via Telegram.
 
