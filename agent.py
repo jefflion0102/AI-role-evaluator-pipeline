@@ -303,9 +303,19 @@ def guardar_html_como_pdf(html_str, ruta_pdf):
         browser.close()
 
 
+def _limpiar_token_telegram(raw_token):
+    s = str(raw_token or "").strip()
+    m = re.search(r"(\d+:[A-Za-z0-9_-]{20,})", s)
+    if m:
+        return m.group(1)
+    return re.sub(r"[^A-Za-z0-9:_-]", "", s)
+
+
 def enviar_telegram(texto):
-    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendMessage"
-    payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode": "Markdown"}
+    token_ok = _limpiar_token_telegram(TELEGRAM_TOKEN)
+    chat_ok = str(TELEGRAM_CHAT_ID or "").strip()
+    url = "https://api.telegram.org/bot" + token_ok + "/sendMessage"
+    payload = {"chat_id": chat_ok, "text": texto, "parse_mode": "Markdown"}
     resp = requests.post(url, json=payload, timeout=15)
     if not resp.ok:
         payload.pop("parse_mode", None)
@@ -313,14 +323,14 @@ def enviar_telegram(texto):
     if not resp.ok:
         print(f"Telegram sendMessage falló ({resp.status_code}): {resp.text}")
 
-
 def enviar_pdf_telegram(ruta_pdf, caption):
-    token_limpio = TELEGRAM_TOKEN.removeprefix("https://api.telegram.org/bot").removeprefix("http://api.telegram.org/bot").strip()
-    url = f"https://api.telegram.org/bot{token_limpio}/sendDocument"
+    token_ok = _limpiar_token_telegram(TELEGRAM_TOKEN)
+    chat_ok = str(TELEGRAM_CHAT_ID or "").strip()
+    url = "https://api.telegram.org/bot" + token_ok + "/sendDocument"
     with open(ruta_pdf, "rb") as f:
         resp = requests.post(
             url,
-            data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024]},
+            data={"chat_id": chat_ok, "caption": caption[:1024]},
             files={"document": f},
             timeout=30,
         )
