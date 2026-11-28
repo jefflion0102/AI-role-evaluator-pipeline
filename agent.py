@@ -17,8 +17,8 @@ SEEN_FILE = "seen_jobs.json"
 PROFILE_FILE = "profile.json"
 CV_BASE_FILE = "cv_base.txt"
 
-MODELOS_EVALUACION = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-pro-preview"]
-MODELOS_CV = ["gemini-3.5-flash-lite", "gemini-3.1-pro-preview", "gemini-3.8-flash"]
+MODELOS_EVALUACION = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+MODELOS_CV = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
