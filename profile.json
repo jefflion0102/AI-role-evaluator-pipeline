@@ -1,0 +1,23 @@
+{
+  "nombre": "Jeffry Stevan León Rudas",
+  "ubicacion": "Bogotá, Colombia (disponible para trabajo remoto internacional, NO residente en EE. UU.)",
+  "idiomas": ["Español (Nativo - Colombia / LATAM)", "Inglés (Profesional B2)"],
+  "tarifa_minima_usd": 15,
+  "roles_objetivo": [
+    "Bilingual AI Evaluator / Trainer (English-Spanish)",
+    "Content Moderation & Policy Specialist",
+    "Internet Culture / Language / Audio Evaluator",
+    "Technical Support / Systems & Electronics Specialist",
+    "Customer Operations / Financial Services / QA",
+    "Generalist AI Task Contributor"
+  ],
+  "habilidades": [
+    "Evaluación de respuestas de IA, rúbricas y anotación de datos",
+    "Cultura de internet LATAM, slang, memes y análisis lingüístico bilingüe",
+    "Políticas de plataforma, resolución de disputas y soporte bilingüe (Airbnb / Capital One)",
+    "Electrónica, instrumentación industrial, diagnóstico de fallas y reportes técnicos (Johnson Controls / TYCO)",
+    "Windows, macOS, QA, documentación técnica"
+  ],
+  "experiencia_anos": 8,
+  "educacion": "Tecnólogo en Electrónica e Instrumentación Industrial (SENA), Inglés B1-B2 (Colombo Americano), Bachiller con énfasis en Administración de Empresas"
+}
