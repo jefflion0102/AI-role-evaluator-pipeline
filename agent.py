@@ -7,6 +7,7 @@ from typing import List
 
 import requests
 from fpdf import FPDF
+from fpdf.enums import XPos, YPos
 from google import genai
 from google.genai import types
 from playwright.sync_api import sync_playwright
@@ -34,15 +35,15 @@ Tu objetivo es filtrar y priorizar vacantes remotas realistas, accesibles y de a
 Reglas de evaluación:
 1. Descarta (puntaje 0 a 20) vacantes restringidas exclusivamente a EE. UU./Canadá/Reino Unido/UE si no aplican remoto global o desde Colombia, vacantes que exijan licencias médicas/legales reguladas o títulos/especialidades médicas o de ingeniería muy específicas sin encaje, o encuestas/estudios restringidos por país o edad.
 2. Da buen puntaje (60 a 95) a roles remotos de evaluación de IA, QA/testing, anotación/revisión de datos o visión, redacción técnica/rúbricas, soporte, flujos digitales o tareas donde su perfil práctico y bilingüe (ES/EN) encaje con claridad.
-3. Sé conciso, práctico y honesto en razon_corta, bullets_cv y preguntas_entrevista.
+3. Sé conciso y directo: máximo 2 oraciones en razon_corta y resumen_perfil_adaptado, y viñetas cortas (máximo 15 palabras cada una) en bullets_cv y preguntas_entrevista.
 """
 
 
 class EvaluacionVacante(BaseModel):
     puntaje: int = Field(ge=0, le=100, description="Puntaje de encaje de 0 a 100")
-    razon_corta: str = Field(description="Motivo principal del puntaje en 1 o 2 oraciones")
-    bullets_cv: List[str] = Field(default_factory=list, description="3 a 5 viñetas clave para destacar en el CV")
-    preguntas_entrevista: List[str] = Field(default_factory=list, description="2 a 4 preguntas probables para preparar")
+    razon_corta: str = Field(description="Motivo principal del puntaje en 1 o 2 oraciones breves")
+    bullets_cv: List[str] = Field(default_factory=list, description="3 a 5 viñetas breves para destacar en el CV")
+    preguntas_entrevista: List[str] = Field(default_factory=list, description="2 a 4 preguntas breves para preparar")
     resumen_perfil_adaptado: str = Field(description="Párrafo breve de perfil profesional adaptado a la vacante")
 
 
@@ -84,18 +85,23 @@ def enviar_pdf_telegram(ruta_pdf: str, caption: str) -> bool:
         print("Aviso: TELEGRAM_TOKEN o TELEGRAM_CHAT_ID vacío para enviar PDF.")
         return False
 
+    if not ruta_pdf or not os.path.exists(ruta_pdf) or os.path.getsize(ruta_pdf) == 0:
+        print(f"Aviso: archivo PDF no encontrado o vacío: {ruta_pdf}")
+        return False
+
     url = "https://api.telegram.org/bot" + token_ok + "/sendDocument"
     try:
         with open(ruta_pdf, "rb") as f:
             resp = requests.post(
                 url,
-                data={"chat_id": chat_ok, "caption": caption[:1024]},
-                files={"document": f},
+                data={"chat_id": chat_ok, "caption": str(caption or "CV adaptado")[:1024]},
+                files={"document": (os.path.basename(ruta_pdf), f, "application/pdf")},
                 timeout=30,
             )
         if not resp.ok:
             print(f"Telegram sendDocument falló ({resp.status_code}): {resp.text}")
             return False
+        print(f"PDF enviado a Telegram: {os.path.basename(ruta_pdf)}")
         return True
     except Exception as e:
         print(f"Error enviando PDF a Telegram: {e}")
@@ -116,48 +122,58 @@ def _texto_pdf_seguro(texto: str) -> str:
     }
     for k, v in reemplazos.items():
         limpio = limpio.replace(k, v)
-    return limpio.encode("latin-1", errors="replace").decode("latin-1")
+    limpio = limpio.encode("latin-1", errors="replace").decode("latin-1")
+    return re.sub(r"(\S{40})", r"\1 ", limpio)
+
+
+def _escribir_bloque_pdf(pdf: FPDF, texto: str, h: float = 6.0) -> None:
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(pdf.epw, h, _texto_pdf_seguro(texto), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
 
 def generar_pdf_cv(vacante: dict, evaluacion: EvaluacionVacante) -> str:
-    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", vacante.get("id", "vacante")).strip("_")[:45] or "vacante"
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "_", vacante.get("id", "vacante")).strip("_")[:40] or "vacante"
     ruta_pdf = f"CV_{slug}.pdf"
 
     pdf = FPDF()
+    pdf.set_margins(15, 15, 15)
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
-    pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 10, _texto_pdf_seguro("Perfil Profesional Adaptado"), ln=True)
+    pdf.set_font("Helvetica", "B", 15)
+    _escribir_bloque_pdf(pdf, "Perfil Profesional Adaptado", h=9.0)
 
     pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(0, 7, _texto_pdf_seguro(f"Vacante objetivo: {vacante.get('id', '')} ({evaluacion.puntaje}/100)"), ln=True)
+    _escribir_bloque_pdf(pdf, f"Vacante: {vacante.get('id', '')} ({evaluacion.puntaje}/100)", h=7.0)
 
     if vacante.get("url"):
         pdf.set_font("Helvetica", "", 9)
-        pdf.cell(0, 6, _texto_pdf_seguro(f"Enlace: {vacante['url']}"), ln=True)
+        _escribir_bloque_pdf(pdf, f"URL: {vacante['url']}", h=6.0)
 
     pdf.ln(3)
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, _texto_pdf_seguro("Resumen Ejecutivo"), ln=True)
+    _escribir_bloque_pdf(pdf, "Resumen Ejecutivo", h=7.5)
     pdf.set_font("Helvetica", "", 10)
-    pdf.multi_cell(0, 6, _texto_pdf_seguro(evaluacion.resumen_perfil_adaptado or evaluacion.razon_corta))
+    _escribir_bloque_pdf(pdf, evaluacion.resumen_perfil_adaptado or evaluacion.razon_corta, h=6.0)
 
     pdf.ln(3)
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, _texto_pdf_seguro("Puntos Clave a Destacar"), ln=True)
+    _escribir_bloque_pdf(pdf, "Puntos Clave a Destacar", h=7.5)
     pdf.set_font("Helvetica", "", 10)
     for b in evaluacion.bullets_cv[:6]:
-        pdf.multi_cell(0, 6, _texto_pdf_seguro(f"- {b}"))
+        _escribir_bloque_pdf(pdf, f"- {b}", h=6.0)
 
     pdf.ln(3)
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 8, _texto_pdf_seguro("Temas y Preguntas Sugeridas"), ln=True)
+    _escribir_bloque_pdf(pdf, "Temas y Preguntas Sugeridas", h=7.5)
     pdf.set_font("Helvetica", "", 10)
     for q in evaluacion.preguntas_entrevista[:5]:
-        pdf.multi_cell(0, 6, _texto_pdf_seguro(f"- {q}"))
+        _escribir_bloque_pdf(pdf, f"- {q}", h=6.0)
 
     pdf.output(ruta_pdf)
+    if not os.path.exists(ruta_pdf) or os.path.getsize(ruta_pdf) == 0:
+        raise RuntimeError(f"El PDF '{ruta_pdf}' no se generó o quedó vacío.")
+    print(f"PDF generado correctamente: {ruta_pdf} ({os.path.getsize(ruta_pdf)} bytes)")
     return ruta_pdf
 
 
@@ -187,7 +203,8 @@ def guardar_vistos(vistos: set) -> None:
 def obtener_vacantes() -> List[dict]:
     url_tablero = "https://work.mercor.com/explore"
     tarjetas_totales: List[dict] = []
-    ids_vistos_en_corrida = set()
+    claves_vistas_en_corrida = set()
+    textos_vistos_en_corrida = set()
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -256,7 +273,11 @@ def obtener_vacantes() -> List[dict]:
                         if ((texto.match(/\\/\\s*(hour|task|hr)/g) || []).length > 1) continue;
 
                         const lineas = texto.split('\\n').map(l => l.trim()).filter(Boolean);
-                        const titulo = lineas[0] || texto.slice(0, 80);
+                        let titulo = lineas[0] || texto.slice(0, 80);
+                        if (/^\\$?\\d[\\d.,\\s$-]*\\/?\\s*(hour|task|hr)$/i.test(titulo) && lineas.length > 1) {
+                            const candidata = lineas.find(l => !/^\\$?\\d[\\d.,\\s$-]*\\/?\\s*(hour|task|hr)$/i.test(l) && l.length > 4);
+                            if (candidata) titulo = candidata;
+                        }
 
                         let href = '';
                         const link = el.tagName === 'A' ? el : el.querySelector('a[href]');
@@ -282,11 +303,15 @@ def obtener_vacantes() -> List[dict]:
 
             agregadas = 0
             for item in extraidas:
+                desc_norm = re.sub(r"\s+", " ", item.get("descripcion", "").strip().lower())
                 clave = f"{item.get('id', '').strip()}|{item.get('url', '').strip()}"
-                if clave and clave not in ids_vistos_en_corrida:
-                    ids_vistos_en_corrida.add(clave)
-                    tarjetas_totales.append(item)
-                    agregadas += 1
+                if not clave or clave in claves_vistas_en_corrida or (desc_norm and desc_norm in textos_vistos_en_corrida):
+                    continue
+                claves_vistas_en_corrida.add(clave)
+                if desc_norm:
+                    textos_vistos_en_corrida.add(desc_norm)
+                tarjetas_totales.append(item)
+                agregadas += 1
 
             print(f"Página {num_pagina}: {agregadas} vacantes leídas (acumulado: {len(tarjetas_totales)})")
 
@@ -308,7 +333,6 @@ def obtener_vacantes() -> List[dict]:
                 try:
                     btn = page.locator(selector).first
                     if btn.count() > 0 and btn.is_visible() and btn.is_enabled():
-                        antes = len(ids_vistos_en_corrida)
                         btn.click(timeout=4000)
                         page.wait_for_timeout(2000)
                         avanzado = True
@@ -334,7 +358,7 @@ def evaluar_vacante(vacante: dict) -> EvaluacionVacante:
     prompt_usuario = (
         f"Título / ID: {vacante.get('id', '')}\n"
         f"URL: {vacante.get('url', '')}\n"
-        f"Contenido detectado:\n{vacante.get('descripcion', '')}"
+        f"Contenido detectado:\n{str(vacante.get('descripcion', ''))[:1500]}"
     )
 
     for modelo in (MODELO_EVALUACION, MODELO_RESPALDO):
