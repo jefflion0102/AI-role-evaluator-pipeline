@@ -146,8 +146,7 @@ def obtener_vacantes(vistos):
 
             next_locator = page.locator(
                 'button:has-text("Next"), a:has-text("Next"), '
-                'button[aria-label*="next" i], a[aria-label*="next" i], '
-                'button[aria-label*="siguiente" i], a[aria-label*="siguiente" i]'
+                'button[aria-label*="next" i], a[aria-label*="next" i]'
             ).last
 
             if next_locator.count() == 0:
@@ -155,21 +154,17 @@ def obtener_vacantes(vistos):
                 break
 
             try:
-                deshabilitado = (
-                    not next_locator.is_visible()
-                    or next_locator.is_disabled()
-                    or next_locator.get_attribute("aria-disabled") == "true"
-                    or "disabled" in (next_locator.get_attribute("class") or "").lower()
-                )
+                aria_disabled = next_locator.get_attribute("aria-disabled")
+                clase = (next_locator.get_attribute("class") or "").lower()
+                if aria_disabled == "true" or "disabled" in clase or next_locator.is_disabled():
+                    print("Fin de paginación: botón Next deshabilitado.")
+                    break
             except Exception:
-                deshabilitado = False
-
-            if deshabilitado:
-                print("Fin de paginación: botón Next deshabilitado.")
-                break
+                pass
 
             try:
-                next_locator.scroll_into_view_if_needed()
+                next_locator.scroll_into_view_if_needed(timeout=5000)
+                page.wait_for_timeout(400)
                 next_locator.click(timeout=5000)
                 page.wait_for_timeout(3000)
             except Exception as e:
@@ -204,7 +199,8 @@ def obtener_vacantes(vistos):
 
         browser.close()
     return vacantes_con_detalle
-    
+
+
 def evaluar_con_llm(perfil, vacante):
     """Envía el perfil y la vacante completa a Gemini para evaluación estructurada."""
     prompt = f"""
@@ -306,18 +302,22 @@ def enviar_telegram(texto):
     resp = requests.post(url, json=payload, timeout=15)
     if not resp.ok:
         payload.pop("parse_mode", None)
-        requests.post(url, json=payload, timeout=15)
+        resp = requests.post(url, json=payload, timeout=15)
+    if not resp.ok:
+        print(f"Telegram sendMessage falló ({resp.status_code}): {resp.text}")
 
 
 def enviar_pdf_telegram(ruta_pdf, caption):
     url = limpiar_url(f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendDocument")
     with open(ruta_pdf, "rb") as f:
-        requests.post(
+        resp = requests.post(
             url,
-            data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption},
+            data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024]},
             files={"document": f},
             timeout=30,
         )
+    if not resp.ok:
+        print(f"Telegram sendDocument falló ({resp.status_code}): {resp.text}")
 
 
 def main():
