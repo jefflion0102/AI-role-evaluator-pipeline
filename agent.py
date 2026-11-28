@@ -2,6 +2,7 @@ import json
 import os
 import re
 import time
+from datetime import datetime, timezone, timedelta
 import requests
 from pydantic import BaseModel
 from playwright.sync_api import sync_playwright
@@ -87,7 +88,7 @@ def obtener_vacantes(vistos):
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
         page.goto(url_base, wait_until="domcontentloaded", timeout=60000)
-        page.wait_for_timeout(4000)
+        page.wait_for_timeout(5000)
 
         try:
             page.get_by_role("button", name="Reject All").click(timeout=2000)
@@ -100,7 +101,7 @@ def obtener_vacantes(vistos):
                     page.evaluate("window.scrollBy(0, Math.floor(window.innerHeight * 0.85))")
                     page.wait_for_timeout(500)
                 page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                page.wait_for_timeout(800)
+                page.wait_for_timeout(900)
             except Exception:
                 page.wait_for_timeout(2000)
 
@@ -204,7 +205,7 @@ def obtener_vacantes(vistos):
             vacantes_con_detalle.append(v)
 
         browser.close()
-    return vacantes_con_detalle
+    return vacantes_con_detalle, len(tarjetas_totales)
 
 
 def evaluar_con_llm(perfil, vacante):
@@ -303,7 +304,7 @@ def guardar_html_como_pdf(html_str, ruta_pdf):
 
 
 def enviar_telegram(texto):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendMessage"
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode": "Markdown"}
     resp = requests.post(url, json=payload, timeout=15)
     if not resp.ok:
@@ -314,7 +315,7 @@ def enviar_telegram(texto):
 
 
 def enviar_pdf_telegram(ruta_pdf, caption):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendDocument"
+    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendDocument"
     with open(ruta_pdf, "rb") as f:
         resp = requests.post(
             url,
@@ -324,13 +325,35 @@ def enviar_pdf_telegram(ruta_pdf, caption):
         )
     if not resp.ok:
         print(f"Telegram sendDocument falló ({resp.status_code}): {resp.text}")
-        
+
+
+def calcular_proxima_ejecucion(intervalo_horas=2):
+    ahora_utc = datetime.now(timezone.utc)
+    bloque_actual = (ahora_utc.hour // intervalo_horas) * intervalo_horas
+    proxima_utc = ahora_utc.replace(hour=bloque_actual, minute=0, second=0, microsecond=0) + timedelta(hours=intervalo_horas)
+    restante = proxima_utc - ahora_utc
+    minutos_totales = max(1, int(restante.total_seconds() // 60))
+    horas = minutos_totales // 60
+    minutos = minutos_totales % 60
+    hora_col = proxima_utc.astimezone(timezone(timedelta(hours=-5))).strftime("%I:%M %p")
+
+    if horas > 0 and minutos > 0:
+        tiempo_str = f"{horas}h {minutos}m"
+    elif horas > 0:
+        tiempo_str = f"{horas}h"
+    else:
+        tiempo_str = f"{minutos}m"
+
+    return f"{tiempo_str} (aprox. {hora_col} hora Colombia)"
+
+
 def main():
     perfil = cargar_json(PROFILE_FILE, {})
     vistos = set(cargar_json(SEEN_FILE, []))
     cv_base = open(CV_BASE_FILE, "r", encoding="utf-8-sig").read() if os.path.exists(CV_BASE_FILE) else ""
 
-    nuevas = obtener_vacantes(vistos)
+    nuevas, total_tablero = obtener_vacantes(vistos)
+    aplicables_en_lote = 0
 
     for vacante in nuevas:
         ruta_pdf = None
@@ -341,6 +364,7 @@ def main():
             print(f"[{eval_res.puntaje}/100] {vacante['id']} -> {'APLICAR' if eval_res.aplicar else 'DESCARTAR'}")
 
             if eval_res.aplicar and eval_res.puntaje >= SCORE_MINIMO:
+                aplicables_en_lote += 1
                 bullets = "\n".join([f"• {b}" for b in eval_res.bullets_cv])
                 preguntas = "\n".join([f"- {q}" for q in eval_res.preguntas_entrevista])
 
@@ -370,6 +394,17 @@ def main():
                     pass
 
         time.sleep(4.5)
+
+    pendientes = max(0, total_tablero - len(vistos))
+    proxima_eval = calcular_proxima_ejecucion(intervalo_horas=2)
+    resumen = (
+        f"📊 *Resumen de escaneo Mercor*\n"
+        f"✅ Ofertas evaluadas en este lote: *{len(nuevas)}* (acumulado: *{len(vistos)}/{total_tablero}*)\n"
+        f"🎯 Vacantes recomendadas: *{aplicables_en_lote}*\n"
+        f"⏳ Pendientes en tablero: *{pendientes}*\n"
+        f"🕒 Próxima evaluación en *{proxima_eval}*"
+    )
+    enviar_telegram(resumen)
 
 
 if __name__ == "__main__":
