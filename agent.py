@@ -20,9 +20,9 @@ CV_BASE_FILE = "cv_base.txt"
 MODELOS_EVALUACION = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 MODELOS_CV = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
-TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
-TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
+TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
+TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
@@ -203,7 +203,8 @@ def obtener_vacantes(vistos):
 
         browser.close()
     return vacantes_con_detalle
-    
+
+
 def evaluar_con_llm(perfil, vacante):
     """Envía el perfil y la vacante completa a Gemini para evaluación estructurada."""
     prompt = f"""
@@ -300,7 +301,11 @@ def guardar_html_como_pdf(html_str, ruta_pdf):
 
 
 def enviar_telegram(texto):
-    url = limpiar_url(f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendMessage")
+    print(
+        f"DEBUG Telegram -> chat_id='{TELEGRAM_CHAT_ID}' (len={len(TELEGRAM_CHAT_ID)}), "
+        f"token_len={len(TELEGRAM_TOKEN)}, start={TELEGRAM_TOKEN[:8]}, end={TELEGRAM_TOKEN[-6:]}"
+    )
+    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendMessage"
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": texto, "parse_mode": "Markdown"}
     resp = requests.post(url, json=payload, timeout=15)
     if not resp.ok:
@@ -311,7 +316,7 @@ def enviar_telegram(texto):
 
 
 def enviar_pdf_telegram(ruta_pdf, caption):
-    url = limpiar_url(f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendDocument")
+    url = f"[https://api.telegram.org/bot](https://api.telegram.org/bot){TELEGRAM_TOKEN}/sendDocument"
     with open(ruta_pdf, "rb") as f:
         resp = requests.post(
             url,
