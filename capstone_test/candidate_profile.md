@@ -4,13 +4,13 @@ GOAL:
 Evaluate the active job listings against my candidate profile and produce a ranked shortlist of viable roles, filtering out any positions where I do not meet strict eligibility requirements.
 
 SOURCES:
-- Use ONLY `CV_anonimizado.md` and the listings inside `vacantes_activas.md`.
+- Use ONLY `candidate_profile.md` and the listings inside `active_job_listings.md`.
 - Explicitly IGNORE `old_resume_2022_draft.txt` and any temporary cache files.
 
 QUALITY STANDARD:
 - Reject any role requiring physical relocation or legal work authorization in the US/EU (must be fully remote and eligible from Colombia).
 - Reject any role requiring Senior Software Engineering experience (4+ years in Java/C++/React) outside of Python automation and AI evaluation.
-- Do not infer or hallucinate skills not explicitly documented in `CV_anonimizado.md`.
+- Do not infer or hallucinate skills not explicitly documented in `candidate_profile.md`.
 
 OUTPUT FORMAT:
 Create a structured Markdown report (`evaluation_run1.md`) containing:
